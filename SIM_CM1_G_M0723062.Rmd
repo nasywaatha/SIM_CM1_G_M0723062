@@ -1,0 +1,487 @@
+---
+title: "Analisis Perilaku Pelanggan dan Pendapatan Rental Film"
+author: "Nasywa Thalita Rahma Artika (M0723062)"
+date: "`r Sys.Date()`"
+
+output:
+  html_document:
+    theme: cosmo
+    highlight: tango
+    toc: true
+    toc_float: true
+    number_sections: false
+    code_folding: hide
+---
+
+```{css, echo=FALSE}
+
+body{
+  font-family: 'Segoe UI', sans-serif;
+  background-color:#f4f7fb;
+  color:#2c3e50;
+}
+
+h1{
+  color:white;
+  background: linear-gradient(90deg,#1e3c72,#2a5298);
+  padding:20px;
+  border-radius:15px;
+  text-align:center;
+  font-weight:bold;
+  box-shadow:0px 4px 10px rgba(0,0,0,0.2);
+}
+
+h2{
+  color:#1e3c72;
+  background:#dbeafe;
+  padding:10px;
+  border-radius:10px;
+  font-weight:bold;
+}
+
+h3{
+  color:#2563eb;
+}
+
+pre{
+  border-radius:10px;
+}
+
+```
+
+<div style="
+background: linear-gradient(90deg,#1e3c72,#2a5298);
+padding:25px;
+border-radius:20px;
+color:white;
+text-align:center;
+margin-bottom:30px;
+box-shadow:0px 4px 15px rgba(0,0,0,0.25);
+">
+
+<h1 style="
+background:none;
+box-shadow:none;
+margin:0;
+font-size:40px;
+">
+ANALISIS DENGAN DATA SAKILA
+</h1>
+
+<p style="font-size:22px; margin-top:15px;">
+Analisis Customer dan Pendapatan Rental Film Menggunakan R Markdown
+</p>
+
+<p style="font-size:18px;">
+Mata Kuliah: Sistem Informasi Manajemen
+</p>
+
+</div>
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE
+)
+```
+
+# Pendahuluan
+
+## Latar Belakang
+```{css, echo=FALSE}
+p {
+  text-align: justify;
+}
+```
+Perkembangan teknologi informasi membuat data menjadi salah satu bagian penting dalam dunia bisnis, termasuk pada perusahaan rental film. Data transaksi pelanggan dapat dimanfaatkan untuk mengetahui pola perilaku pelanggan, kategori film yang paling diminati, serta tingkat pendapatan yang diperoleh perusahaan. Pada analisis ini digunakan database Sakila yaitu database contoh yang disediakan oleh Oracle Corporation untuk simulasi sistem rental film. Database Sakila yang digunakan dalam analisis ini berasal dari MySQL dengan memiliki berbagai tabel yang saling berhubungan seperti customer, payment, rental, inventory, film, film_category, dan category. 
+
+Pada analisis ini dilakukan analisis terhadap perilaku pelanggan berdasarkan total transaksi pembayaran rental film menggunakan data dari database Sakila pada MySQL. Data yang digunakan diambil dari beberapa tabel yang kemudian digabungkan menggunakan query SQL untuk memperoleh informasi mengenai pelanggan, kategori film, jumlah rental, dan total pembayaran pelanggan. Analisis ini penting karena dapat membantu mengetahui pelanggan dengan kontribusi pendapatan tertinggi, kategori film yang paling sering disewa, hubungan antara frekuensi rental dan total pembayaran, serta distribusi pendapatan pelanggan. Dengan adanya analisis dan visualisasi data tersebut, perusahaan dapat memperoleh insight yang berguna untuk menentukan strategi pemasaran, meningkatkan layanan pelanggan, dan memahami pola transaksi pelanggan dengan lebih baik.
+
+---
+
+# Tujuan Analisis
+
+Tujuan dari analisis ini adalah:
+
+1. Mengidentifikasi pelanggan dengan total pembayaran terbesar.
+2. Menganalisis kategori film paling populer.
+3. Mengetahui hubungan antara jumlah transaksi rental dengan total pembayaran pelanggan.
+4. Membuat visualisasi interaktif dan informatif menggunakan R.
+
+---
+
+# Import Library
+
+```{r}
+library(DBI)
+library(RMySQL)
+library(dplyr)
+library(ggplot2)
+library(plotly)
+library(knitr)
+library(kableExtra)
+library(corrplot)
+```
+
+---
+
+# Koneksi Database MySQL Sakila
+
+## Membuat Koneksi Database
+
+```{r}
+con <- dbConnect(
+  RMySQL::MySQL(),
+  dbname = "sakila",
+  host = "localhost",
+  port = 3306,
+  user = "root",
+  password = "@Nasywa18"
+)
+```
+
+Keterangan:
+
+* `dbname` = nama database Sakila
+* `host` = localhost karena database berada di komputer lokal
+* `port` = port default MySQL
+* `user` = username MySQL
+* `password` = password MySQL
+
+---
+
+# Pengambilan Data
+
+## Query SQL
+
+Data diambil dari beberapa tabel yaitu:
+
+* customer
+* payment
+* rental
+* inventory
+* film
+* film_category
+* category
+
+Query berikut digunakan untuk memperoleh data pelanggan, kategori film, dan pembayaran.
+
+```{r}
+query <- "
+SELECT
+    c.customer_id,
+    CONCAT(c.first_name, ' ', c.last_name) AS customer_name,
+    cat.name AS category,
+    COUNT(r.rental_id) AS total_rental,
+    SUM(p.amount) AS total_payment,
+    AVG(p.amount) AS avg_payment
+FROM customer c
+JOIN payment p
+    ON c.customer_id = p.customer_id
+JOIN rental r
+    ON p.rental_id = r.rental_id
+JOIN inventory i
+    ON r.inventory_id = i.inventory_id
+JOIN film f
+    ON i.film_id = f.film_id
+JOIN film_category fc
+    ON f.film_id = fc.film_id
+JOIN category cat
+    ON fc.category_id = cat.category_id
+GROUP BY c.customer_id, customer_name, category
+ORDER BY total_payment DESC
+"
+```
+
+Berdasarkan hasil query yang telah dilakukan pada database Sakila, diperoleh dataset yang berisi informasi mengenai pelanggan, kategori film yang disewa, jumlah rental, total pembayaran, serta rata-rata pembayaran pelanggan. Berikut merupakan contoh output data yang dihasilkan:
+```{r}
+sakila_data <- dbGetQuery(con, query)
+head(sakila_data)
+```
+Variabel customer_id menunjukkan identitas unik setiap pelanggan, sedangkan customer_name berisi nama pelanggan yang melakukan transaksi rental film. Variabel category menunjukkan kategori film yang disewa pelanggan, seperti Comedy, Sports, Animation, Family, Drama, dan Games. Selanjutnya, variabel total_rental menunjukkan jumlah transaksi rental yang dilakukan pelanggan pada kategori film tertentu. Variabel total_payment menunjukkan total pembayaran yang telah dilakukan pelanggan, sedangkan avg_payment merupakan rata-rata pembayaran pelanggan untuk setiap transaksi rental. Berdasarkan output tersebut dapat terlihat bahwa pelanggan dengan nama TOMMY COLLAZO pada kategori Comedy memiliki total pembayaran tertinggi sebesar 38.95 dengan jumlah rental sebanyak 5 kali. Data inilah yang kemudian digunakan untuk proses visualisasi dan analisis lebih lanjut guna mengetahui pola perilaku pelanggan dan kontribusi pendapatan pada perusahaan rental film.
+
+---
+
+# Deskripsi Data
+
+Dataset hasil query memiliki beberapa variabel utama:
+
+| Variabel      | Keterangan                 |
+| ------------- | -------------------------- |
+| customer_id   | ID pelanggan               |
+| customer_name | Nama pelanggan             |
+| category      | Kategori film              |
+| total_rental  | Jumlah rental film         |
+| total_payment | Total pembayaran pelanggan |
+| avg_payment   | Rata-rata pembayaran       |
+
+---
+
+# Statistik Deskriptif
+
+## Ringkasan Statistik
+
+```{r}
+summary(sakila_data)
+```
+Berdasarkan hasil ringkasan statistik, dataset memiliki 7741 baris data hasil penggabungan beberapa tabel pada database Sakila. Variabel customer_name dan category bertipe karakter, sedangkan variabel numerik yang dianalisis meliputi customer_id, total_rental, total_payment, dan avg_payment.
+
+Variabel total_rental memiliki rata-rata sebesar 2.073 dengan nilai maksimum 9, yang menunjukkan bahwa sebagian besar pelanggan melakukan rental film sekitar 1–3 kali. Sementara itu, variabel total_payment memiliki rata-rata sebesar 8.708 dengan nilai maksimum 38.950, yang menunjukkan adanya beberapa pelanggan dengan kontribusi pembayaran lebih tinggi dibanding pelanggan lainnya. Selain itu, nilai rata-rata avg_payment sebesar 4.211 menunjukkan bahwa rata-rata pembayaran setiap transaksi rental cukup beragam tergantung kategori film dan jumlah rental pelanggan.
+
+
+## Tabel 10 Pelanggan dengan Pembayaran Tertinggi
+
+```{r}
+top_customer <- sakila_data %>%
+  group_by(customer_name) %>%
+  summarise(
+    total_payment = sum(total_payment),
+    total_rental = sum(total_rental)
+  ) %>%
+  arrange(desc(total_payment)) %>%
+  head(10)
+
+kable(top_customer,
+      caption = "Top 10 Customer dengan Total Pembayaran Tertinggi") %>%
+  kable_styling(full_width = FALSE,
+                bootstrap_options = c("striped", "hover", "condensed"))
+```
+Berdasarkan hasil output tersebut, pelanggan dengan total pembayaran tertinggi adalah KARL SEAL dengan total pembayaran sebesar 221.55 dan total rental sebanyak 45 kali. Selain itu, terdapat beberapa pelanggan lain seperti ELEANOR HUNT dan CLARA SHAW yang juga memiliki total pembayaran dan jumlah rental yang tinggi. Hasil ini menunjukkan bahwa pelanggan dengan frekuensi rental yang lebih banyak cenderung memberikan total pembayaran yang lebih besar. Pelanggan-pelanggan tersebut dapat dianggap sebagai pelanggan loyal karena memiliki kontribusi pendapatan yang tinggi terhadap perusahaan rental film. 
+
+---
+
+# Visualisasi Data
+
+## 1. Visualisasi Top 10 Customer
+
+```{r}
+ggplot(top_customer,
+       aes(x = reorder(customer_name, total_payment),
+           y = total_payment,
+           fill = total_payment)) +
+  geom_bar(stat = "identity") +
+  coord_flip() +
+  labs(
+    title = "Top 10 Customer Berdasarkan Total Pembayaran",
+    x = "Customer",
+    y = "Total Payment"
+  ) +
+  theme_minimal()
+```
+
+## Interpretasi
+
+Perbedaan panjang batang pada grafik menunjukkan perbedaan total pembayaran masing-masing pelanggan. Visualisasi ini menunjukkan bahwa pelanggan dengan jumlah rental yang tinggi cenderung memberikan total pembayaran yang lebih besar terhadap perusahaan. Oleh karena itu, pelanggan pada kategori ini dapat dianggap sebagai pelanggan loyal yang berpotensi diberikan promo atau program membership khusus untuk mempertahankan loyalitas mereka.
+
+---
+
+## 2. Visualisasi Kategori Film Paling Populer
+
+```{r}
+category_summary <- sakila_data %>%
+  group_by(category) %>%
+  summarise(
+    total_rental = sum(total_rental)
+  ) %>%
+  arrange(desc(total_rental))
+
+
+ggplot(category_summary,
+       aes(x = reorder(category, total_rental),
+           y = total_rental,
+           fill = total_rental)) +
+  geom_col() +
+  coord_flip() +
+  labs(
+    title = "Kategori Film Paling Populer",
+    x = "Kategori",
+    y = "Total Rental"
+  ) +
+  theme_light()
+```
+
+## Interpretasi
+
+Berdasarkan visualisasi tersebut, kategori film Sports merupakan kategori yang paling sering disewa dengan total rental tertinggi dibandingkan kategori lainnya. Selain itu, kategori Animation, Action, dan Sci-Fi juga memiliki jumlah rental yang cukup tinggi. Sementara itu, kategori Music dan Travel memiliki jumlah rental paling rendah dibanding kategori lainnya.
+
+Hasil ini menunjukkan bahwa pelanggan lebih tertarik pada kategori film tertentu, terutama film bertema olahraga dan animasi. Informasi ini dapat membantu perusahaan rental film dalam menentukan kategori film yang perlu diperbanyak, dipromosikan, atau diprioritaskan agar dapat meningkatkan minat pelanggan dan pendapatan perusahaan.
+
+---
+
+## 3. Scatter Plot Total Rental dan Total Payment
+
+```{r}
+customer_summary <- sakila_data %>%
+  group_by(customer_name) %>%
+  summarise(
+    total_payment = sum(total_payment),
+    total_rental = sum(total_rental)
+  )
+
+
+ggplot(customer_summary,
+       aes(x = total_rental,
+           y = total_payment)) +
+  geom_point(color = "blue", alpha = 0.7, size = 3) +
+  geom_smooth(method = "lm", color = "red") +
+  labs(
+    title = "Hubungan Total Rental dan Total Payment",
+    x = "Total Rental",
+    y = "Total Payment"
+  ) +
+  theme_minimal()
+```
+
+## Interpretasi
+
+Berdasarkan visualisasi scatter plot tersebut, terlihat adanya hubungan positif antara total rental dan total payment pelanggan. Hal ini ditunjukkan oleh pola titik yang cenderung naik serta garis regresi berwarna merah yang membentuk arah meningkat. Artinya, semakin banyak jumlah rental yang dilakukan pelanggan, maka total pembayaran yang diberikan juga cenderung semakin besar.
+
+Selain itu, sebagian besar data terkonsentrasi pada rentang total rental sekitar 20–35 dengan total payment sekitar 80–150. Namun, terdapat beberapa pelanggan dengan jumlah rental dan total pembayaran yang sangat tinggi dibandingkan pelanggan lainnya. Hasil visualisasi ini menunjukkan bahwa frekuensi rental memiliki pengaruh terhadap total pendapatan perusahaan dari pelanggan.
+
+---
+
+# Analisis Korelasi
+
+Analisis korelasi dilakukan untuk mengetahui hubungan antara variabel numerik.
+
+## Rumus Korelasi Pearson
+
+Koefisien korelasi Pearson dirumuskan sebagai:
+
+<div style="background-color:#eef4ff; padding:15px; border-radius:12px; border-left:6px solid #2563eb;">
+
+$$
+\color{blue}{r = \frac{\sum (x_i - \bar{x})(y_i - \bar{y})}
+{\sqrt{\sum (x_i - \bar{x})^2 \sum (y_i - \bar{y})^2}}}
+$$
+
+</div>
+
+Keterangan:
+
+- $x_i$ = nilai variabel X  
+- $y_i$ = nilai variabel Y  
+- $\bar{x}$ = rata-rata variabel X  
+- $\bar{y}$ = rata-rata variabel Y  
+
+---
+
+## Menghitung Korelasi
+
+```{r}
+correlation_data <- customer_summary %>%
+  select(total_payment, total_rental)
+
+correlation_matrix <- cor(correlation_data)
+correlation_matrix
+```
+
+## Visualisasi Korelasi
+
+```{r}
+corrplot(correlation_matrix,
+         method = "color",
+         addCoef.col = "black",
+         tl.col = "black",
+         number.cex = 1.2)
+```
+
+## Interpretasi
+
+Berdasarkan hasil matriks korelasi tersebut, diperoleh nilai korelasi antara total_payment dan total_rental sebesar 0.870664. Nilai ini mendekati 1 sehingga menunjukkan adanya hubungan positif yang kuat antara jumlah rental dan total pembayaran pelanggan.
+
+Hal ini berarti semakin banyak pelanggan melakukan rental film, maka total pembayaran yang diberikan juga cenderung semakin besar. Dengan demikian, frekuensi rental memiliki hubungan yang cukup kuat terhadap pendapatan yang diperoleh perusahaan rental film.
+
+---
+
+# Analisis Regresi Linear Sederhana
+
+Untuk mengetahui pengaruh jumlah rental terhadap total pembayaran digunakan model regresi linear sederhana.
+
+## Persamaan Regresi Linear
+
+Model regresi linear sederhana:
+
+<div style="
+background: #eef4ff;
+padding:15px;
+border-radius:12px;
+border-left:6px solid #2563eb;
+text-align:center;
+">
+
+$$
+y = \beta_0 + \beta_1 x + \varepsilon
+$$
+
+</div>
+
+Keterangan:
+
+- $y$ = total payment  
+- $x$ = total rental  
+- $\beta_0$ = intercept  
+- $\beta_1$ = koefisien regresi  
+- $\varepsilon$ = error  
+
+---
+
+## Membentuk Model Regresi
+
+```{r}
+model <- lm(total_payment ~ total_rental,
+            data = customer_summary)
+
+summary(model)
+```
+
+## Interpretasi Hasil Regresi
+
+## Interpretasi Hasil Regresi Linear
+
+Berdasarkan hasil regresi linear sederhana, diperoleh persamaan regresi sebagai berikut:
+
+$$
+\hat{y} = -3.22174 + 4.32164x
+$$
+
+Nilai koefisien regresi pada variabel total_rental sebesar 4.32164 menunjukkan bahwa setiap kenaikan 1 kali rental film akan meningkatkan total_payment sebesar sekitar 4.32 satuan, dengan asumsi variabel lain tetap. Koefisien regresi bernilai positif sehingga menunjukkan adanya hubungan positif antara jumlah rental dan total pembayaran pelanggan.
+
+Hasil uji signifikansi menunjukkan bahwa variabel total_rental memiliki nilai p-value < 2e-16 yang lebih kecil dari 0.05, sehingga variabel tersebut berpengaruh signifikan terhadap total_payment. Selain itu, nilai Multiple R-squared sebesar 0.7581 menunjukkan bahwa sekitar 75.81% variasi total pembayaran dapat dijelaskan oleh variabel total rental, sedangkan sisanya dipengaruhi oleh faktor lain di luar model. Secara keseluruhan, hasil regresi menunjukkan bahwa semakin banyak pelanggan melakukan rental film, maka total pembayaran pelanggan juga cenderung meningkat secara signifikan.
+
+---
+
+# Visualisasi Interaktif Menggunakan Plotly
+
+```{r}
+p <- ggplot(customer_summary,
+             aes(x = total_rental,
+                 y = total_payment,
+                 text = customer_name)) +
+  geom_point(color = "darkgreen", size = 3) +
+  theme_minimal()
+
+plotly::ggplotly(p, tooltip = c("text", "x", "y"))
+```
+
+## Interpretasi
+
+Berdasarkan visualisasi interaktif tersebut, terlihat bahwa terdapat hubungan positif antara total_rental dan total_payment. Hal ini dapat dilihat dari pola titik yang cenderung meningkat, di mana pelanggan dengan jumlah rental yang lebih banyak memiliki total pembayaran yang lebih tinggi.
+
+Selain itu, visualisasi interaktif menggunakan Plotly mempermudah pengguna dalam mengeksplorasi data secara lebih detail. Pengguna dapat melihat informasi setiap titik data secara langsung dengan mengarahkan cursor pada titik tertentu. Hasil visualisasi ini juga menunjukkan bahwa sebagian besar pelanggan memiliki jumlah rental pada rentang 20–35 dengan total pembayaran sekitar 80–160. Beberapa pelanggan juga terlihat memiliki jumlah rental dan total pembayaran yang jauh lebih tinggi dibandingkan pelanggan lainnya, yang menunjukkan adanya pelanggan loyal dengan kontribusi pendapatan besar terhadap perusahaan rental film.
+
+---
+
+# Kesimpulan
+
+Berdasarkan hasil analisis data menggunakan database Sakila, diperoleh beberapa informasi penting mengenai perilaku pelanggan dan pendapatan perusahaan rental film. Hasil statistik deskriptif menunjukkan bahwa jumlah rental dan total pembayaran pelanggan memiliki variasi yang cukup beragam. Selain itu, terdapat beberapa pelanggan yang memiliki kontribusi pembayaran lebih tinggi dibandingkan pelanggan lainnya sehingga dapat dianggap sebagai pelanggan loyal.
+
+Hasil visualisasi data menunjukkan bahwa pelanggan dengan jumlah rental yang tinggi cenderung memberikan total pembayaran yang lebih besar. Visualisasi kategori film juga menunjukkan bahwa kategori seperti Sports, Animation, dan Action merupakan kategori yang paling diminati pelanggan. Sementara itu, hasil analisis korelasi dan regresi linear menunjukkan adanya hubungan positif yang kuat antara total rental dan total payment, sehingga semakin banyak pelanggan melakukan rental film maka pendapatan yang diperoleh perusahaan juga meningkat.
+
+Secara keseluruhan, analisis data menggunakan database Sakila berhasil memberikan insight mengenai pola transaksi pelanggan, kategori film yang populer, serta faktor yang memengaruhi pendapatan perusahaan. Hasil analisis ini dapat membantu perusahaan dalam menentukan strategi pemasaran, meningkatkan layanan pelanggan, dan mengoptimalkan pendapatan perusahaan rental film.
+
+
+
+
